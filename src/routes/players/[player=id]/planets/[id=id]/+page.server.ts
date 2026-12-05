@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const overview: PlanetOverview = {
 		name: planet.name,
 		coordinates: mapCoordinate(planet.coordinate),
-		usedFields: planet.buildings.length,
+		usedFields: planet.buildings.reduce((total, building) => total + building.level, 0),
 		totalFields: planet.fields
 	};
 
