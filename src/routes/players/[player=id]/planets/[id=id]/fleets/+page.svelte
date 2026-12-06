@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
 	import { formatAmount } from '#lib/format';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let quantities: Record<string, number | undefined> = $state({});
+	const hasSelectedShips = $derived(
+		data.ships.some((ship) => ship.available > 0 && (quantities[ship.id] ?? 0) > 0)
+	);
 
 	$effect(() => {
 		for (const ship of data.ships) {
@@ -50,4 +54,25 @@
 			/>
 		</div>
 	{/each}
+	<div class="flex flex-wrap items-center justify-between gap-4">
+		<label class="flex items-center gap-3 text-gray-400 text-sm font-medium">
+			Fleet mission
+			<select
+				name="mission"
+				class="px-3 py-2 bg-[#333] text-white border border-[#444] rounded text-sm cursor-pointer"
+			>
+				<option value={DtosFleetMissionDto.MissionColonize}>Colonize</option>
+				<option value={DtosFleetMissionDto.MissionTransport}>Transport</option>
+			</select>
+		</label>
+		<button
+			type="button"
+			disabled={!hasSelectedShips}
+			class="px-4 py-1.5 text-white border-0 rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed enabled:cursor-pointer {hasSelectedShips
+				? 'bg-green-600 hover:enabled:bg-green-400 active:enabled:bg-green-600'
+				: 'bg-red-800 hover:enabled:bg-red-400 active:enabled:bg-red-600'}"
+		>
+			Send fleet
+		</button>
+	</div>
 </main>
