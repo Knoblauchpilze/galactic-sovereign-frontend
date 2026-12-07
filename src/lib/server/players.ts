@@ -4,6 +4,8 @@ import type {
 	DtosFleetDtoResponse,
 	DtosPlayerDtoResponse
 } from '#lib/api/galactic-sovereign/client';
+import { error } from '@sveltejs/kit';
+import { mapFleetOverview } from '#lib/server/mappers/fleet';
 
 export async function getPlayersByApiUser(userId: string): Promise<DtosPlayerDtoResponse[]> {
 	const client = new Api({ baseUrl: GAME_SERVICE_URL });
@@ -68,4 +70,12 @@ export async function getPlayerFleets(playerId: string): Promise<DtosFleetDtoRes
 	const client = new Api({ baseUrl: GAME_SERVICE_URL });
 	const response = await client.players.fleetsList(playerId);
 	return Array.isArray(response.data?.details) ? response.data.details : null;
+}
+
+export async function getPlayerFleetOverview(playerId: string, playerPlanetIds: Set<string>) {
+	const fleets = await getPlayerFleets(playerId);
+	if (fleets === null) {
+		error(502, 'Invalid player fleets response');
+	}
+	return mapFleetOverview(fleets, playerPlanetIds);
 }

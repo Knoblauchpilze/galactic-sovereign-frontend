@@ -3,12 +3,18 @@ import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
 import type { DtosFleetShipDtoRequest } from '#lib/api/galactic-sovereign/client';
 import { mapPlanetShips } from '#lib/server/mappers/ship';
 import { createFleet } from '#lib/server/planets';
+import { getPlayerFleetOverview } from '#lib/server/players';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const { planet, universe } = await parent();
+export const load: PageServerLoad = async ({ parent, params }) => {
+	const { planet, planets, universe } = await parent();
+	const fleets = await getPlayerFleetOverview(
+		params.player,
+		new Set(planets.map((planet) => planet.id))
+	);
 
 	return {
+		fleets,
 		ships: mapPlanetShips(planet, universe).map(({ id, name, available }) => ({
 			id,
 			name,

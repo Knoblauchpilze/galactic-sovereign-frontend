@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
 	import { formatAmount } from '#lib/format';
+	import FleetList from '../FleetList.svelte';
 	import type { PageData } from './$types';
 
 	type FleetCreationStep = 'ships' | 'mission' | 'review';
@@ -206,6 +207,10 @@
 </script>
 
 <main class="flex flex-col gap-4 px-6 py-6">
+	<section class="bg-[#2a2a27] border border-[#444] rounded">
+		<FleetList fleets={data.fleets} compact />
+	</section>
+
 	<h1 class="text-white font-medium">Fleet creation (step {stepNumbers[step]}/3)</h1>
 	{#if sentMessage}
 		<p
