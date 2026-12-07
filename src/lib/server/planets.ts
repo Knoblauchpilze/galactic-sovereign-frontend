@@ -1,6 +1,9 @@
 import { GAME_SERVICE_URL } from '$app/env/private';
 import { Api } from '#lib/api/galactic-sovereign/client';
-import type { DtosPlanetDtoResponse } from '#lib/api/galactic-sovereign/client';
+import type {
+	DtosFleetDtoRequest,
+	DtosPlanetDtoResponse
+} from '#lib/api/galactic-sovereign/client';
 
 export async function getPlanet(planetId: string): Promise<DtosPlanetDtoResponse | null> {
 	const client = new Api({ baseUrl: GAME_SERVICE_URL });
@@ -16,6 +19,22 @@ export type CreateShipActionResult =
 	| { success: true }
 	| { success: false; reason: 'conflict'; message: string }
 	| { success: false; reason: 'server_error' };
+
+export type CreateFleetResult = { success: true } | { success: false };
+
+export async function createFleet(
+	planetId: string,
+	fleet: DtosFleetDtoRequest
+): Promise<CreateFleetResult> {
+	try {
+		const client = new Api({ baseUrl: GAME_SERVICE_URL });
+		await client.planets.fleetsCreate(planetId, fleet);
+		return { success: true };
+	} catch (error) {
+		console.error('Failed to send fleet', error);
+		return { success: false };
+	}
+}
 
 export async function createBuildingAction(
 	planetId: string,

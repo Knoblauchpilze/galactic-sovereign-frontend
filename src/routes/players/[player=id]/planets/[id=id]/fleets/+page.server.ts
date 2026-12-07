@@ -1,5 +1,9 @@
+import { fail } from '@sveltejs/kit';
+import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
+import type { DtosFleetShipDtoRequest } from '#lib/api/galactic-sovereign/client';
 import { mapPlanetShips } from '#lib/server/mappers/ship';
-import type { PageServerLoad } from './$types';
+import { createFleet } from '#lib/server/planets';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { planet, universe } = await parent();
@@ -11,4 +15,62 @@ export const load: PageServerLoad = async ({ parent }) => {
 			available
 		}))
 	};
+};
+
+export const actions: Actions = {
+	send: async ({ request, params }) => {
+		const form = await request.formData();
+		const mission = form.get('mission');
+		const coordinates = ['galaxy', 'solar_system', 'position'].map((name) => {
+			const value = form.get(name);
+			return typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+		});
+		const [galaxy, solar_system, position] = coordinates;
+		const shipIds = form.getAll('ship');
+		const counts = form.getAll('count');
+
+		if (
+			(mission !== DtosFleetMissionDto.MissionColonize &&
+				mission !== DtosFleetMissionDto.MissionTransport) ||
+			coordinates.some((value) => !Number.isSafeInteger(value) || value < 0) ||
+			shipIds.length === 0 ||
+			shipIds.length !== counts.length
+		) {
+			return fail(400, { message: 'Invalid fleet selection. Please review your choices.' });
+		}
+
+		const ships: DtosFleetShipDtoRequest[] = [];
+		const seen = new Set<string>();
+		for (let i = 0; i < shipIds.length; i++) {
+			const ship = shipIds[i];
+			const count = counts[i];
+			if (
+				typeof ship !== 'string' ||
+				!ship ||
+				seen.has(ship) ||
+				typeof count !== 'string' ||
+				!/^\d+$/.test(count) ||
+				!Number.isSafeInteger(Number(count)) ||
+				Number(count) < 1
+			) {
+				return fail(400, { message: 'Invalid fleet selection. Please review your choices.' });
+			}
+			seen.add(ship);
+			ships.push({ ship, count: Number(count) });
+		}
+
+		const result = await createFleet(params.id, {
+			mission,
+			destination: { galaxy, solar_system, position },
+			ships
+		});
+		if (!result.success) {
+			return fail(500, {
+				message:
+					'Could not confirm whether the fleet was sent. Check its status before trying again.'
+			});
+		}
+
+		return { success: true };
+	}
 };

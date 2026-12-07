@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
 	import { formatAmount } from '#lib/format';
@@ -25,6 +26,8 @@
 	let currentContext: string | undefined;
 	let occupancy = $state<Occupancy>({ status: 'idle' });
 	let retryLookup = $state(0);
+	let submitMessage = $state('');
+	let sentMessage = $state('');
 	const coordinateFields = $derived([
 		{ key: 'galaxy' as const, label: 'Galaxy', limit: data.universe.topology.galaxies },
 		{
@@ -73,10 +76,9 @@
 		const context = `${data.player}:${data.id}`;
 		if (context !== currentContext) {
 			currentContext = context;
-			step = 'ships';
-			quantities = {};
-			mission = DtosFleetMissionDto.MissionColonize;
-			destination = { galaxy: undefined, solar_system: undefined, position: undefined };
+			resetWizard();
+			submitMessage = '';
+			sentMessage = '';
 		}
 	});
 
@@ -144,6 +146,42 @@
 		};
 	});
 
+	function resetWizard() {
+		step = 'ships';
+		quantities = {};
+		mission = DtosFleetMissionDto.MissionColonize;
+		destination = { galaxy: undefined, solar_system: undefined, position: undefined };
+	}
+
+	const submitFleet: SubmitFunction<{ success: boolean }, { message: string }> = () => {
+		const context = `${data.player}:${data.id}`;
+		submitMessage = '';
+		sentMessage = '';
+
+		return async ({ result, update }) => {
+			if (context !== `${data.player}:${data.id}`) return;
+
+			if (result.type === 'success') {
+				resetWizard();
+				sentMessage = 'Fleet sent successfully.';
+				try {
+					await update();
+				} catch (error) {
+					console.error('Failed to refresh planet data after sending fleet', error);
+					submitMessage = 'Fleet sent, but planet data could not be refreshed. Reload the page.';
+				}
+			} else if (result.type === 'failure') {
+				submitMessage = result.data?.message ?? 'Could not send the fleet. Please try again.';
+			} else if (result.type === 'error') {
+				console.error('Fleet submission failed', result.error);
+				submitMessage =
+					'Could not confirm whether the fleet was sent. Check its status before trying again.';
+			} else {
+				await update();
+			}
+		};
+	};
+
 	function sanitizeQuantityInput(
 		ship: PageData['ships'][number],
 		event: Event & { currentTarget: HTMLInputElement }
@@ -169,6 +207,22 @@
 
 <main class="flex flex-col gap-4 px-6 py-6">
 	<h1 class="text-white font-medium">Fleet creation (step {stepNumbers[step]}/3)</h1>
+	{#if sentMessage}
+		<p
+			role="status"
+			class="px-4 py-3 bg-green-900/30 border border-green-600 rounded text-green-200 text-sm"
+		>
+			{sentMessage}
+		</p>
+	{/if}
+	{#if submitMessage}
+		<p
+			role="alert"
+			class="px-4 py-3 bg-red-900/30 border border-red-600 rounded text-red-200 text-sm"
+		>
+			{submitMessage}
+		</p>
+	{/if}
 
 	{#if step === 'ships'}
 		{#each data.ships as ship (ship.id)}
@@ -296,7 +350,7 @@
 			<button
 				type="button"
 				onclick={() => (step = step === 'review' ? 'mission' : 'ships')}
-				class="px-4 py-1.5 bg-[#333] text-gray-400 border border-[#444] rounded text-sm font-medium cursor-pointer transition-colors hover:bg-[#444] hover:text-white"
+				class="px-4 py-1.5 bg-[#333] text-gray-400 border border-[#444] rounded text-sm font-medium transition-colors enabled:cursor-pointer enabled:hover:bg-[#444] enabled:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
 			>
 				Back
 			</button>
@@ -313,16 +367,28 @@
 				Next
 			</button>
 		{:else}
-			<button
-				type="button"
-				disabled={!hasSelectedShips || !canUseDestination}
-				class="ml-auto px-4 py-1.5 text-white border-0 rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed enabled:cursor-pointer {hasSelectedShips &&
-				canUseDestination
-					? 'bg-green-600 hover:enabled:bg-green-400 active:enabled:bg-green-600'
-					: 'bg-red-800 hover:enabled:bg-red-400 active:enabled:bg-red-600'}"
-			>
-				Send fleet
-			</button>
+			<form method="POST" action="?/send" class="ml-auto" use:enhance={submitFleet}>
+				<input type="hidden" name="mission" value={mission} />
+				{#each coordinateFields as field (field.key)}
+					<input type="hidden" name={field.key} value={destination[field.key] ?? ''} />
+				{/each}
+				{#each data.ships as ship (ship.id)}
+					{#if (quantities[ship.id] ?? 0) > 0}
+						<input type="hidden" name="ship" value={ship.id} />
+						<input type="hidden" name="count" value={quantities[ship.id]} />
+					{/if}
+				{/each}
+				<button
+					type="submit"
+					disabled={!hasSelectedShips || !canUseDestination}
+					class="px-4 py-1.5 text-white border-0 rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed enabled:cursor-pointer {hasSelectedShips &&
+					canUseDestination
+						? 'bg-green-600 hover:enabled:bg-green-400 active:enabled:bg-green-600'
+						: 'bg-red-800 hover:enabled:bg-red-400 active:enabled:bg-red-600'}"
+				>
+					Send fleet
+				</button>
+			</form>
 		{/if}
 	</div>
 </main>
