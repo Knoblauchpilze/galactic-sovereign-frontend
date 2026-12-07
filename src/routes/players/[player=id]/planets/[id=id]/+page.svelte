@@ -1,21 +1,26 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { formatDuration } from '#lib/format';
+	import { ModelsFleetStatus } from '#lib/api/galactic-sovereign/client';
+	import { formatAmount, formatDuration } from '#lib/format';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let buildingRemainingSeconds = $state<number>();
 	let shipNextRemainingSeconds = $state<number>();
 	let shipTotalRemainingSeconds = $state<number>();
+	let fleetRemainingSeconds: Record<string, number> = $state({});
+	const refreshedFleetEvents: Record<string, boolean> = {};
 
 	$effect(() => {
 		const buildingAction = data.buildingAction;
 		const activeShipAction = data.shipActions.active;
+		const fleets = data.fleets;
 
-		if (!buildingAction && !activeShipAction) {
+		if (!buildingAction && !activeShipAction && fleets.length === 0) {
 			buildingRemainingSeconds = undefined;
 			shipNextRemainingSeconds = undefined;
 			shipTotalRemainingSeconds = undefined;
+			fleetRemainingSeconds = {};
 			return;
 		}
 
@@ -29,6 +34,22 @@
 
 		const updateTimers = () => {
 			const now = Date.now();
+			let refreshForFleet = false;
+			const remaining: Record<string, number> = {};
+			for (const fleet of fleets) {
+				remaining[fleet.id] = Math.max(0, (new Date(fleet.nextEventAt).getTime() - now) / 1000);
+				const eventKey = `${fleet.id}:${fleet.status}:${fleet.nextEventAt}`;
+				if (remaining[fleet.id] === 0 && !refreshedFleetEvents[eventKey]) {
+					refreshedFleetEvents[eventKey] = true;
+					refreshForFleet = true;
+				}
+			}
+			fleetRemainingSeconds = remaining;
+
+			if (refreshForFleet) {
+				invalidated = true;
+				void refreshAll();
+			}
 
 			if (buildingCompletedAt !== null) {
 				buildingRemainingSeconds = Math.max(0, (buildingCompletedAt - now) / 1000);
@@ -169,5 +190,49 @@
 				<span class="text-gray-400 text-sm">No ship action at the moment</span>
 			</div>
 		{/if}
+
+		<header class="px-5 py-3 border-t border-[#444]">
+			<h2 class="text-sky-400 text-base font-medium">Fleets</h2>
+		</header>
+
+		{#each data.fleets as fleet (fleet.id)}
+			<div
+				class="group relative flex items-center justify-between min-h-16 px-5 py-3 border-t border-[#444]"
+			>
+				<div class="flex flex-col gap-1">
+					<div class="flex items-baseline gap-2">
+						<span class="text-white text-sm font-medium capitalize">
+							{fleet.mission.toLowerCase()}
+						</span>
+						<span
+							class="text-green-500 text-xs uppercase tracking-wider"
+							class:font-bold={fleet.status === ModelsFleetStatus.StatusOutbound}
+						>
+							{fleet.status}
+						</span>
+						{#if fleet.foreign}
+							<span class="text-amber-400 text-xs uppercase tracking-wider"> (EXTERNAL) </span>
+						{/if}
+					</div>
+					<div class="flex flex-col gap-0.5 text-xs text-gray-400">
+						<span>Destination: {fleet.destination}</span>
+						<span>
+							{fleet.eventLabel} in: {formatDuration(
+								fleetRemainingSeconds[fleet.id] ?? fleet.remainingSeconds
+							)}
+						</span>
+					</div>
+				</div>
+				<div
+					class="pointer-events-none absolute top-full left-5 z-10 mt-2 hidden group-hover:flex whitespace-nowrap rounded border border-[#444] bg-[#333] px-3 py-2 text-sm text-white shadow-lg"
+				>
+					<span><span class="text-gray-400">Ships:</span> {formatAmount(fleet.shipCount)}</span>
+				</div>
+			</div>
+		{:else}
+			<div class="flex items-center min-h-16 px-5 py-3 border-t border-[#444]">
+				<span class="text-gray-400 text-sm">No fleets at the moment</span>
+			</div>
+		{/each}
 	</section>
 </main>

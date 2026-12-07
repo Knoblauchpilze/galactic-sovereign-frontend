@@ -1,6 +1,9 @@
 import { GAME_SERVICE_URL } from '$app/env/private';
 import { Api } from '#lib/api/galactic-sovereign/client';
-import type { DtosPlayerDtoResponse } from '#lib/api/galactic-sovereign/client';
+import type {
+	DtosFleetDtoResponse,
+	DtosPlayerDtoResponse
+} from '#lib/api/galactic-sovereign/client';
 
 export async function getPlayersByApiUser(userId: string): Promise<DtosPlayerDtoResponse[]> {
 	const client = new Api({ baseUrl: GAME_SERVICE_URL });
@@ -59,4 +62,10 @@ export async function getPlayer(playerId: string): Promise<DtosPlayerDtoResponse
 	const response = await client.players.playersDetail(playerId);
 
 	return response?.data?.details ?? null;
+}
+
+export async function getPlayerFleets(playerId: string): Promise<DtosFleetDtoResponse[] | null> {
+	const client = new Api({ baseUrl: GAME_SERVICE_URL });
+	const response = await client.players.fleetsList(playerId);
+	return Array.isArray(response.data?.details) ? response.data.details : null;
 }
