@@ -44,6 +44,9 @@ jobs:
       - name: Check code style with linter
         run: |
           npm run lint
+      - name: Check Svelte and Typescript syntax
+        run: |
+          npm run check
 
   build-and-push-docker-image:
     needs: [extract-service-tag, build-and-test]
