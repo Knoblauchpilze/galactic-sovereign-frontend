@@ -1,10 +1,16 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
 	import { formatAmount } from '#lib/format';
 	import type { PageData } from './$types';
 
 	type FleetCreationStep = 'ships' | 'mission' | 'review';
 	type CoordinateField = 'galaxy' | 'solar_system' | 'position';
+	type Occupancy =
+		| { status: 'idle' }
+		| { status: 'loading'; key: string }
+		| { status: 'loaded'; key: string; positions: number[] }
+		| { status: 'error'; key: string };
 	const stepNumbers: Record<FleetCreationStep, number> = { ships: 1, mission: 2, review: 3 };
 
 	let { data }: { data: PageData } = $props();
@@ -17,6 +23,8 @@
 		position: undefined
 	});
 	let currentContext: string | undefined;
+	let occupancy = $state<Occupancy>({ status: 'idle' });
+	let retryLookup = $state(0);
 	const coordinateFields = $derived([
 		{ key: 'galaxy' as const, label: 'Galaxy', limit: data.universe.topology.galaxies },
 		{
@@ -35,7 +43,31 @@
 			return value !== undefined && value >= 0 && value < limit;
 		})
 	);
-	const canContinue = $derived(hasSelectedShips && (step === 'ships' || hasValidDestination));
+	const lookupKey = $derived(
+		destination.galaxy === undefined || destination.solar_system === undefined
+			? undefined
+			: `${data.player}:${data.id}:${destination.galaxy}:${destination.solar_system}:${retryLookup}`
+	);
+	const isSource = $derived(
+		hasValidDestination &&
+			destination.galaxy === data.planet.coordinate.galaxy &&
+			destination.solar_system === data.planet.coordinate.solar_system &&
+			destination.position === data.planet.coordinate.position
+	);
+	const isOccupied = $derived(
+		occupancy.status === 'loaded' &&
+			occupancy.key === lookupKey &&
+			destination.position !== undefined &&
+			occupancy.positions.includes(destination.position)
+	);
+	const canUseDestination = $derived(
+		hasValidDestination &&
+			!isSource &&
+			occupancy.status === 'loaded' &&
+			occupancy.key === lookupKey &&
+			(mission === DtosFleetMissionDto.MissionTransport ? isOccupied : !isOccupied)
+	);
+	const canContinue = $derived(hasSelectedShips && (step === 'ships' || canUseDestination));
 
 	$effect(() => {
 		const context = `${data.player}:${data.id}`;
@@ -55,6 +87,61 @@
 				quantities[ship.id] = ship.available;
 			}
 		}
+	});
+
+	$effect(() => {
+		const key = lookupKey;
+		const galaxy = destination.galaxy;
+		const solarSystem = destination.solar_system;
+		const player = data.player;
+		const planet = data.id;
+		const orbitCount = data.universe.topology.orbits;
+
+		if (key === undefined || galaxy === undefined || solarSystem === undefined) {
+			occupancy = { status: 'idle' };
+			return;
+		}
+
+		const controller = new AbortController();
+		occupancy = { status: 'loading', key };
+		const timer = window.setTimeout(async () => {
+			try {
+				const params = new URLSearchParams({
+					galaxy: String(galaxy),
+					solarSystem: String(solarSystem)
+				});
+				const path = resolve('/players/[player=id]/planets/[id=id]/fleets/occupancy', {
+					player,
+					id: planet
+				});
+				const response = await fetch(`${path}?${params}`, { signal: controller.signal });
+				if (!response.ok) {
+					throw new Error(`Solar system lookup failed: ${response.status}`);
+				}
+				const result: { occupiedPositions: number[] } = await response.json();
+				if (
+					!Array.isArray(result.occupiedPositions) ||
+					result.occupiedPositions.some(
+						(position) => !Number.isInteger(position) || position < 0 || position >= orbitCount
+					)
+				) {
+					throw new Error('Invalid solar system occupancy data');
+				}
+				if (!controller.signal.aborted) {
+					occupancy = { status: 'loaded', key, positions: result.occupiedPositions };
+				}
+			} catch (error) {
+				if (!controller.signal.aborted) {
+					console.error('Failed to check destination occupancy', error);
+					occupancy = { status: 'error', key };
+				}
+			}
+		}, 300);
+
+		return () => {
+			window.clearTimeout(timer);
+			controller.abort();
+		};
 	});
 
 	function sanitizeQuantityInput(
@@ -142,6 +229,34 @@
 				{/each}
 			</fieldset>
 		</div>
+		<div aria-live="polite" class="text-sm">
+			{#if lookupKey === undefined || destination.position === undefined}
+				<p class="text-gray-400">Enter a destination to check its availability.</p>
+			{:else if !hasValidDestination}
+				<p class="text-red-400">The destination coordinates are outside the universe bounds.</p>
+			{:else if occupancy.status === 'error' && occupancy.key === lookupKey}
+				<p class="text-red-400">Could not check the destination. Please try again.</p>
+				<button
+					type="button"
+					onclick={() => (retryLookup += 1)}
+					class="mt-1 text-gray-300 underline cursor-pointer hover:text-white"
+				>
+					Retry
+				</button>
+			{:else if occupancy.status !== 'loaded' || occupancy.key !== lookupKey}
+				<p class="text-gray-400">Checking destination...</p>
+			{:else if isSource}
+				<p class="text-red-400">The destination must be different from the source planet.</p>
+			{:else if mission === DtosFleetMissionDto.MissionTransport && !isOccupied}
+				<p class="text-red-400">This position is empty. Transport requires a destination planet.</p>
+			{:else if mission === DtosFleetMissionDto.MissionColonize && isOccupied}
+				<p class="text-red-400">
+					A planet is already here. Colonization requires an empty position.
+				</p>
+			{:else}
+				<p class="text-green-400">{isOccupied ? 'Planet found.' : 'Position is empty.'}</p>
+			{/if}
+		</div>
 	{:else}
 		<section class="flex flex-col gap-3 px-5 py-4 bg-[#2a2a27] border border-[#444] rounded">
 			<h2 class="text-white font-medium">Fleet summary</h2>
@@ -200,9 +315,9 @@
 		{:else}
 			<button
 				type="button"
-				disabled={!hasSelectedShips || !hasValidDestination}
+				disabled={!hasSelectedShips || !canUseDestination}
 				class="ml-auto px-4 py-1.5 text-white border-0 rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed enabled:cursor-pointer {hasSelectedShips &&
-				hasValidDestination
+				canUseDestination
 					? 'bg-green-600 hover:enabled:bg-green-400 active:enabled:bg-green-600'
 					: 'bg-red-800 hover:enabled:bg-red-400 active:enabled:bg-red-600'}"
 			>
