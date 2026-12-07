@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { formatAmount, formatDuration, formatProduction, formatStorage } from '#lib/format';
 	import type { PageData } from './$types';
 
@@ -37,7 +37,7 @@
 		}
 
 		invalidatedCompletedAt = completedAt;
-		void invalidateAll();
+		void refreshAll();
 	});
 </script>
 

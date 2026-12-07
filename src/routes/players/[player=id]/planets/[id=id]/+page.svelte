@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { formatDuration } from '#lib/format';
 	import type { PageData } from './$types';
 
@@ -34,7 +34,7 @@
 				buildingRemainingSeconds = Math.max(0, (buildingCompletedAt - now) / 1000);
 				if (!invalidated && buildingRemainingSeconds === 0) {
 					invalidated = true;
-					void invalidateAll();
+					void refreshAll();
 				}
 			} else {
 				buildingRemainingSeconds = undefined;
@@ -48,7 +48,7 @@
 
 				if (!invalidated && shipNextRemainingSeconds === 0) {
 					invalidated = true;
-					void invalidateAll();
+					void refreshAll();
 				}
 			} else {
 				shipNextRemainingSeconds = undefined;
