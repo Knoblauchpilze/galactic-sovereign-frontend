@@ -32,6 +32,9 @@ export default defineConfig(
 				extraFileExtensions: ['.svelte'],
 				parser: ts.parser
 			}
+		},
+		rules: {
+			'@typescript-eslint/no-deprecated': 'warn'
 		}
 	},
 	{
