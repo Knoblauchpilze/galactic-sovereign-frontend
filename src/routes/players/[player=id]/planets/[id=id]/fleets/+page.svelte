@@ -2,7 +2,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
-	import { formatAmount } from '#lib/format';
+	import { formatAmount, formatDuration } from '#lib/format';
 	import FleetList from '../FleetList.svelte';
 	import type { PageData } from './$types';
 
@@ -58,6 +58,37 @@
 			destination.solar_system === data.planet.coordinate.solar_system &&
 			destination.position === data.planet.coordinate.position
 	);
+	const flightSeconds = $derived.by(() => {
+		const { galaxy, solar_system, position } = destination;
+		if (
+			!hasSelectedShips ||
+			!hasValidDestination ||
+			isSource ||
+			galaxy === undefined ||
+			solar_system === undefined ||
+			position === undefined
+		) {
+			return undefined;
+		}
+
+		const selectedShips = data.universe.ships.filter((ship) => (quantities[ship.id] ?? 0) > 0);
+		if (selectedShips.some((ship) => !Number.isFinite(ship.base_speed) || ship.base_speed <= 0)) {
+			throw new Error('Invalid ship speed');
+		}
+		const speed = Math.min(...selectedShips.map((ship) => ship.base_speed));
+		const source = data.planet.coordinate;
+		// Matches the backend's coordinate distance and fleet flight duration.
+		const distance =
+			source.galaxy !== galaxy
+				? 20_000 * Math.abs(source.galaxy - galaxy)
+				: source.solar_system !== solar_system
+					? 2700 + 95 * Math.abs(source.solar_system - solar_system)
+					: source.position !== position
+						? 1000 + 5 * Math.abs(source.position - position)
+						: 5;
+
+		return Math.floor(10 + 3500 * Math.sqrt((10 * distance) / speed));
+	});
 	const isOccupied = $derived(
 		occupancy.status === 'loaded' &&
 			occupancy.key === lookupKey &&
@@ -206,6 +237,15 @@
 	}
 </script>
 
+{#snippet flightTimes()}
+	{#if flightSeconds !== undefined}
+		<div class="flex flex-col gap-1 text-gray-400 text-sm">
+			<p>Flight time: <span class="text-white">{formatDuration(flightSeconds)}</span></p>
+			<p>Total flight time: <span class="text-white">{formatDuration(2 * flightSeconds)}</span></p>
+		</div>
+	{/if}
+{/snippet}
+
 <main class="flex flex-col gap-4 px-6 py-6">
 	<section class="bg-[#2a2a27] border border-[#444] rounded">
 		<FleetList fleets={data.fleets} compact />
@@ -316,6 +356,7 @@
 				<p class="text-green-400">{isOccupied ? 'Planet found.' : 'Position is empty.'}</p>
 			{/if}
 		</div>
+		{@render flightTimes()}
 	{:else}
 		<section class="flex flex-col gap-3 px-5 py-4 bg-[#2a2a27] border border-[#444] rounded">
 			<h2 class="text-white font-medium">Fleet summary</h2>
@@ -333,6 +374,7 @@
 						.join(':')}
 				</span>
 			</p>
+			{@render flightTimes()}
 			<section class="w-fit rounded border border-[#444] bg-[#333] px-3 py-2">
 				<h3 class="text-gray-400 text-xs font-medium uppercase tracking-wider">Ships</h3>
 				<ul class="mt-1 flex flex-col gap-1">
