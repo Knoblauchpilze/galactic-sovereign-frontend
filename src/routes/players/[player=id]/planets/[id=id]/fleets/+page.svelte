@@ -18,6 +18,8 @@
 	let { data }: { data: PageData } = $props();
 	let step = $state<FleetCreationStep>('ships');
 	let quantities: Record<string, number | undefined> = $state({});
+	let cargo: Record<string, number | undefined> = $state({});
+	let cargoAdjusted = $state(false);
 	let mission = $state<DtosFleetMissionDto>(DtosFleetMissionDto.MissionColonize);
 	let destination: Record<CoordinateField, number | undefined> = $state({
 		galaxy: undefined,
@@ -38,8 +40,27 @@
 		},
 		{ key: 'position' as const, label: 'Position', limit: data.universe.topology.orbits }
 	]);
+	const cargoResources = $derived(
+		data.planet.resources.map((resource) => ({
+			id: resource.resource,
+			name:
+				data.universe.resources.find((definition) => definition.id === resource.resource)?.name ??
+				'Unknown',
+			available: Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(resource.amount)))
+		}))
+	);
 	const hasSelectedShips = $derived(
 		data.ships.some((ship) => ship.available > 0 && (quantities[ship.id] ?? 0) > 0)
+	);
+	const totalCargoSpace = $derived(
+		data.universe.ships.reduce((total, ship) => total + ship.cargo * (quantities[ship.id] ?? 0), 0)
+	);
+	const remainingCargoSpace = $derived(
+		Math.max(
+			0,
+			totalCargoSpace -
+				cargoResources.reduce((total, resource) => total + (cargo[resource.id] ?? 0), 0)
+		)
 	);
 	const hasValidDestination = $derived(
 		coordinateFields.every(({ key, limit }) => {
@@ -124,6 +145,21 @@
 	});
 
 	$effect(() => {
+		let remaining = totalCargoSpace;
+		for (const resource of cargoResources) {
+			const amount = cargo[resource.id];
+			if (amount !== undefined) {
+				const capped = Math.min(amount, resource.available, Math.max(0, remaining));
+				if (capped !== amount) {
+					cargo[resource.id] = capped || undefined;
+					cargoAdjusted = true;
+				}
+				remaining -= capped;
+			}
+		}
+	});
+
+	$effect(() => {
 		const key = lookupKey;
 		const galaxy = destination.galaxy;
 		const solarSystem = destination.solar_system;
@@ -181,6 +217,8 @@
 	function resetWizard() {
 		step = 'ships';
 		quantities = {};
+		cargo = {};
+		cargoAdjusted = false;
 		mission = DtosFleetMissionDto.MissionColonize;
 		destination = { galaxy: undefined, solar_system: undefined, position: undefined };
 	}
@@ -234,6 +272,22 @@
 			digitsOnly && limit > 0 ? Math.min(limit, Math.max(1, Number(digitsOnly))) : undefined;
 		event.currentTarget.value = value?.toString() ?? '';
 		destination[field] = value === undefined ? undefined : value - 1;
+	}
+
+	function sanitizeCargoInput(
+		resource: (typeof cargoResources)[number],
+		event: Event & { currentTarget: HTMLInputElement }
+	) {
+		const digitsOnly = event.currentTarget.value.replace(/\D/g, '');
+		const otherCargo = cargoResources.reduce(
+			(total, item) => total + (item.id === resource.id ? 0 : (cargo[item.id] ?? 0)),
+			0
+		);
+		const limit = Math.min(resource.available, Math.max(0, totalCargoSpace - otherCargo));
+		const amount = digitsOnly ? Math.min(Number(digitsOnly), limit) : 0;
+		cargo[resource.id] = amount > 0 ? amount : undefined;
+		event.currentTarget.value = cargo[resource.id]?.toString() ?? '';
+		cargoAdjusted = false;
 	}
 </script>
 
@@ -357,6 +411,43 @@
 			{/if}
 		</div>
 		{@render flightTimes()}
+		<fieldset class="flex flex-col gap-3">
+			<legend class="text-gray-400 text-sm font-medium">Cargo</legend>
+			<p class="text-gray-400 text-sm">
+				Total cargo space: <span class="text-white">{formatAmount(totalCargoSpace)}</span>
+			</p>
+			<p class="text-gray-400 text-sm">
+				Remaining cargo space: <span class="text-white">{formatAmount(remainingCargoSpace)}</span>
+			</p>
+			{#if cargoAdjusted}
+				<p role="status" class="text-amber-400 text-sm">
+					Cargo amounts were reduced to fit the available resources or cargo space.
+				</p>
+			{/if}
+			{#each cargoResources as resource (resource.id)}
+				<label
+					class="flex items-center justify-between gap-4 px-5 py-4 bg-[#2a2a27] border border-[#444] rounded"
+				>
+					<span class="flex items-baseline gap-2">
+						<span class="text-white font-medium capitalize">{resource.name}</span>
+						<span class="text-gray-400 text-xs uppercase tracking-wider">
+							{formatAmount(resource.available)} available
+						</span>
+					</span>
+					<input
+						type="text"
+						inputmode="numeric"
+						pattern="[0-9]*"
+						placeholder="Amount"
+						aria-label="Cargo amount for {resource.name}"
+						value={cargo[resource.id] ?? ''}
+						oninput={(event) => sanitizeCargoInput(resource, event)}
+						disabled={resource.available === 0}
+						class="w-20 px-2 py-1.5 bg-white border border-[#444] rounded text-black text-sm text-center focus:outline-none focus:border-gray-400 disabled:opacity-50 disabled:cursor-not-allowed"
+					/>
+				</label>
+			{/each}
+		</fieldset>
 	{:else}
 		<section class="flex flex-col gap-3 px-5 py-4 bg-[#2a2a27] border border-[#444] rounded">
 			<h2 class="text-white font-medium">Fleet summary</h2>
