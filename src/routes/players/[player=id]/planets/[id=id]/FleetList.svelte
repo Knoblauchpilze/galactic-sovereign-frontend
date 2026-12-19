@@ -77,14 +77,35 @@
 				</span>
 				{#if compact}
 					<span>Ships: {formatAmount(fleet.shipCount)}</span>
+					{#if fleet.cargo.length > 0}
+						<span>
+							Cargo:
+							{#each fleet.cargo as resource, index (resource.id)}
+								{#if index > 0},
+								{/if}<span class="capitalize">{resource.name}</span>: {formatAmount(
+									resource.amount
+								)}
+							{/each}
+						</span>
+					{/if}
 				{/if}
 			</div>
 		</div>
 		{#if !compact}
 			<div
-				class="pointer-events-none absolute top-full left-5 z-10 mt-2 hidden group-hover:flex whitespace-nowrap rounded border border-[#444] bg-[#333] px-3 py-2 text-sm text-white shadow-lg"
+				class="pointer-events-none absolute top-full left-5 z-10 mt-2 hidden group-hover:flex gap-6 whitespace-nowrap rounded border border-[#444] bg-[#333] px-3 py-2 text-sm text-white shadow-lg"
 			>
 				<span><span class="text-gray-400">Ships:</span> {formatAmount(fleet.shipCount)}</span>
+				<div class="flex flex-col">
+					<span class="text-gray-400">Cargo:</span>
+					{#each fleet.cargo as resource (resource.id)}
+						<span>
+							<span class="capitalize">{resource.name}</span>: {formatAmount(resource.amount)}
+						</span>
+					{:else}
+						<span>No cargo</span>
+					{/each}
+				</div>
 			</div>
 		{/if}
 	</div>

@@ -17,7 +17,8 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 	const { planet, planets, universe } = await parent();
 	const fleets = await getPlayerFleetOverview(
 		params.player,
-		new Set(planets.map((planet) => planet.id))
+		new Set(planets.map((planet) => planet.id)),
+		universe.resources
 	);
 
 	const overview: PlanetOverview = {
