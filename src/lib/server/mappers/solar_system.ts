@@ -20,7 +20,7 @@ export function mapSolarSystemOrbits(
 
 		return {
 			position,
-			planet: planetsByPosition.get(position) ?? null
+			planet: planetsByPosition.get(index) ?? null
 		};
 	});
 }
