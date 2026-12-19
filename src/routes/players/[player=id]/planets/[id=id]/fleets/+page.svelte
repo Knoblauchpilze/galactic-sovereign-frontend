@@ -49,6 +49,9 @@
 			available: Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(resource.amount)))
 		}))
 	);
+	const selectedCargo = $derived(
+		cargoResources.filter((resource) => (cargo[resource.id] ?? 0) > 0)
+	);
 	const hasSelectedShips = $derived(
 		data.ships.some((ship) => ship.available > 0 && (quantities[ship.id] ?? 0) > 0)
 	);
@@ -466,20 +469,38 @@
 				</span>
 			</p>
 			{@render flightTimes()}
-			<section class="w-fit rounded border border-[#444] bg-[#333] px-3 py-2">
-				<h3 class="text-gray-400 text-xs font-medium uppercase tracking-wider">Ships</h3>
-				<ul class="mt-1 flex flex-col gap-1">
-					{#each data.ships as ship (ship.id)}
-						{#if (quantities[ship.id] ?? 0) > 0}
-							<li class="text-white text-sm">
-								<span class="capitalize">{ship.name}</span>: {formatAmount(
-									quantities[ship.id] ?? 0
-								)}
-							</li>
-						{/if}
-					{/each}
-				</ul>
-			</section>
+			<div class="flex flex-wrap gap-3">
+				<section class="w-fit rounded border border-[#444] bg-[#333] px-3 py-2">
+					<h3 class="text-gray-400 text-xs font-medium uppercase tracking-wider">Ships</h3>
+					<ul class="mt-1 flex flex-col gap-1">
+						{#each data.ships as ship (ship.id)}
+							{#if (quantities[ship.id] ?? 0) > 0}
+								<li class="text-white text-sm">
+									<span class="capitalize">{ship.name}</span>: {formatAmount(
+										quantities[ship.id] ?? 0
+									)}
+								</li>
+							{/if}
+						{/each}
+					</ul>
+				</section>
+				<section class="w-fit rounded border border-[#444] bg-[#333] px-3 py-2">
+					<h3 class="text-gray-400 text-xs font-medium uppercase tracking-wider">Cargo</h3>
+					{#if selectedCargo.length === 0}
+						<p class="mt-1 text-gray-400 text-sm">No cargo</p>
+					{:else}
+						<ul class="mt-1 flex flex-col gap-1">
+							{#each selectedCargo as resource (resource.id)}
+								<li class="text-white text-sm">
+									<span class="capitalize">{resource.name}</span>: {formatAmount(
+										cargo[resource.id] ?? 0
+									)}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			</div>
 		</section>
 	{/if}
 
@@ -515,6 +536,10 @@
 						<input type="hidden" name="ship" value={ship.id} />
 						<input type="hidden" name="count" value={quantities[ship.id]} />
 					{/if}
+				{/each}
+				{#each selectedCargo as resource (resource.id)}
+					<input type="hidden" name="resource" value={resource.id} />
+					<input type="hidden" name="amount" value={cargo[resource.id]} />
 				{/each}
 				<button
 					type="submit"

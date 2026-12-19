@@ -1,6 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { DtosFleetMissionDto } from '#lib/api/galactic-sovereign/client';
-import type { DtosFleetShipDtoRequest } from '#lib/api/galactic-sovereign/client';
+import type {
+	DtosFleetResourceDtoRequest,
+	DtosFleetShipDtoRequest
+} from '#lib/api/galactic-sovereign/client';
 import { mapPlanetShips } from '#lib/server/mappers/ship';
 import { createFleet } from '#lib/server/planets';
 import { getPlayerFleetOverview } from '#lib/server/players';
@@ -34,13 +37,16 @@ export const actions: Actions = {
 		const [galaxy, solar_system, position] = coordinates;
 		const shipIds = form.getAll('ship');
 		const counts = form.getAll('count');
+		const resourceIds = form.getAll('resource');
+		const amounts = form.getAll('amount');
 
 		if (
 			(mission !== DtosFleetMissionDto.MissionColonize &&
 				mission !== DtosFleetMissionDto.MissionTransport) ||
 			coordinates.some((value) => !Number.isSafeInteger(value) || value < 0) ||
 			shipIds.length === 0 ||
-			shipIds.length !== counts.length
+			shipIds.length !== counts.length ||
+			resourceIds.length !== amounts.length
 		) {
 			return fail(400, { message: 'Invalid fleet selection. Please review your choices.' });
 		}
@@ -65,10 +71,31 @@ export const actions: Actions = {
 			ships.push({ ship, count: Number(count) });
 		}
 
+		const resources: DtosFleetResourceDtoRequest[] = [];
+		const seenResources = new Set<string>();
+		for (let i = 0; i < resourceIds.length; i++) {
+			const resource = resourceIds[i];
+			const amount = amounts[i];
+			if (
+				typeof resource !== 'string' ||
+				!resource ||
+				seenResources.has(resource) ||
+				typeof amount !== 'string' ||
+				!/^\d+$/.test(amount) ||
+				!Number.isSafeInteger(Number(amount)) ||
+				Number(amount) < 1
+			) {
+				return fail(400, { message: 'Invalid fleet selection. Please review your choices.' });
+			}
+			seenResources.add(resource);
+			resources.push({ resource, amount: Number(amount) });
+		}
+
 		const result = await createFleet(params.id, {
 			mission,
 			destination: { galaxy, solar_system, position },
-			ships
+			ships,
+			resources
 		});
 		if (!result.success) {
 			return fail(500, {
